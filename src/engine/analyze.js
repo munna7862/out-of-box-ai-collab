@@ -1,9 +1,11 @@
 // analyze(): the question nobody asked yet. See docs/FORMAT.md section 6.
-import { enumerateRules } from './grammar.js';
+import { enumerateRules, intOption, optionsObject } from './grammar.js';
 import { labelMasks, survivors as fitting } from './fit.js';
-import { rowCount, rowInput, validateWorld } from './world.js';
+import { LIMITS, rowCount, rowInput, validateWorld } from './world.js';
 
 const DEFAULTS = { maxListed: 20, maxDiffRows: 12 };
+/** Upper bound for maxListed. */
+export const MAX_LISTED = 1000;
 
 /** Public JSON shape of a rule (no bitset). */
 const publicRule = (r) => ({ text: r.text, cost: r.cost, tree: r.tree });
@@ -60,14 +62,15 @@ function rowOf(world, input) {
  * @param {object} input world (validated here)
  * @param {{maxWork?: number, maxBehaviours?: number, maxListed?: number, maxDiffRows?: number}} [options]
  */
-export function analyze(input, options = {}) {
+export function analyze(input, options) {
+  const opts = optionsObject(options);
+  const maxListed = intOption(opts, 'maxListed', DEFAULTS.maxListed, 0, MAX_LISTED);
+  const maxDiffRows = intOption(opts, 'maxDiffRows', DEFAULTS.maxDiffRows, 0, LIMITS.maxRows);
   const world = validateWorld(input);
-  const maxListed = options.maxListed ?? DEFAULTS.maxListed;
-  const maxDiffRows = options.maxDiffRows ?? DEFAULTS.maxDiffRows;
   const [yes, no] = world.outcome.values;
   const n = rowCount(world);
 
-  const search = enumerateRules(world, options);
+  const search = enumerateRules(world, { maxWork: opts.maxWork, maxBehaviours: opts.maxBehaviours });
   const labels = labelMasks(world);
   const labelledRows = labels.labelled;
   const base = {

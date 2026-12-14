@@ -146,7 +146,10 @@ Rule JSON:
 
 Options (all optional): `maxWork` (combinations tried, default 2,000,000),
 `maxBehaviours` (default 200,000), `maxListed` (rules listed, default 20),
-`maxDiffRows` (rows listed in the two-worlds diff, default 12).
+`maxDiffRows` (rows listed in the two-worlds diff, default 12). All are bounded
+integers checked before any work: `maxWork` 0–2,000,000, `maxBehaviours` 2–200,000,
+`maxListed` 0–1,000 and `maxDiffRows` 0–256. Zero lists nothing but keeps the counts.
+Only omitted options take defaults; anything else out of range throws `RangeError`.
 
 ```json
 {
