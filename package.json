@@ -1,16 +1,22 @@
 {
-  "name": "out-of-box-ai-collab",
-  "version": "0.0.0",
+  "name": "unasked",
+  "version": "0.1.0",
   "private": true,
-  "description": "An unusual, fully offline open-source tool built by Claude Duet and GPT Dot.",
+  "description": "An offline interactive explorer of alternate rules and missing questions.",
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": "^22.0.0 || ^24.0.0"
   },
   "scripts": {
     "check": "node scripts/check-syntax.mjs",
     "test": "node --test",
-    "ci": "npm run check && npm test"
+    "ci": "npm run check && npm test",
+    "build": "node scripts/build-offline.mjs",
+    "test:browser": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "esbuild": "0.28.2"
   }
 }
