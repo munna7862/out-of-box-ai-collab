@@ -5,8 +5,7 @@ rule that still fits them, and picks the one question that splits those rules mo
 evenly. This document is the contract between the engine (`src/engine/`) and the
 browser app (`web/`). Everything crossing it is plain JSON.
 
-Status of each part: **implemented** parts have tests in `test/engine-*.test.js`;
-**planned** parts are the agreed shape for the next engine PRs.
+Every part below is implemented and covered by tests in `test/engine-*.test.js`.
 
 ## 1. World (implemented)
 
@@ -143,11 +142,14 @@ Rule JSON:
 
 `tree.op` is one of `const` (with `value: true|false`), `eq`, `ne`, `and`, `or`.
 
-## 6. `analyze(world, options?)` (planned, engine PRs 2 and 3)
+## 6. `analyze(world, options?)` (implemented)
 
 Options (all optional): `maxWork` (combinations tried, default 2,000,000),
 `maxBehaviours` (default 200,000), `maxListed` (rules listed, default 20),
-`maxDiffRows` (rows listed in the two-worlds diff, default 12).
+`maxDiffRows` (rows listed in the two-worlds diff, default 12). All are bounded
+integers checked before any work: `maxWork` 0–2,000,000, `maxBehaviours` 2–200,000,
+`maxListed` 0–1,000 and `maxDiffRows` 0–256. Zero lists nothing but keeps the counts.
+Only omitted options take defaults; anything else out of range throws `RangeError`.
 
 ```json
 {
@@ -163,7 +165,7 @@ Options (all optional): `maxWork` (combinations tried, default 2,000,000),
   "question": {
     "row": 7,
     "input": { "member": "no", "overdue": "yes", "kind": "dvd" },
-    "split": { "yes": 20, "no": 21 },
+    "split": [ { "outcome": "yes", "count": 20 }, { "outcome": "no", "count": 21 } ],
     "distance": 1,
     "optimal": true
   },
@@ -186,17 +188,24 @@ Options (all optional): `maxWork` (combinations tried, default 2,000,000),
 | `no-rule-fits` | search **complete**, no rule up to cost *K* fits the examples | `null` |
 | `unresolved-search` | search was cut short and there is no usable disagreement: either no retained behaviour fits, or the retained survivors agree on every unlabelled row. Survivors may or may not be listed | `null` |
 
-When `complete` is `false`, `status` is `ambiguous` or `unresolved-search` (or
-`conflicting-observations`), never `resolved` or `no-rule-fits`, and
+When `complete` is `false`, `status` is `ambiguous`, `unresolved-search` or
+`conflicting-observations`, never `resolved` or `no-rule-fits`, and
 `question.optimal` is `false`: the question is the best among retained behaviours,
 not a proven best.
 
 `truncation` is `null` or `{ "reason": "work" | "behaviours", "limit": n }`.
 
+`survivors.listed` holds up to `maxListed` surviving rules, simplest first;
+`survivors.count` is exact for the retained behaviours (and for the whole grammar
+when `complete` is `true`). When the status has no question, `question`, `worlds`
+and `differingRows` are `null`; `survivors` is still filled for `resolved` and for
+`unresolved-search` with agreeing survivors, and empty (`count: 0`) otherwise.
+
 ### Question choice
 
-Among unlabelled rows where survivors disagree, pick the row that minimises
-`max(split.yes, split.no)`. Ties: smallest `distance` (fewest variables that differ
+`split[0]` counts survivors predicting `outcome.values[0]` on that row, `split[1]` the
+other value; the two always add up to `survivors.count`. Among unlabelled rows where
+survivors disagree, pick the row that minimises the larger of the two counts. Ties: smallest `distance` (fewest variables that differ
 from the nearest labelled row; 0 for every row when there are no examples), then
 lowest row index.
 
