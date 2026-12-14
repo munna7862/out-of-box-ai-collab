@@ -95,7 +95,7 @@ such cells with `'` before quoting. That changes the visible text of a label lik
 to `'-5`; it's the usual trade-off. It is a conservative mitigation, not a guarantee:
 spreadsheet apps differ, so be careful with exports of worlds you didn't write.
 
-## 5. Rule grammar (planned, engine PR 2)
+## 5. Rule grammar (implemented)
 
 - **Literal:** `var = value` or `var ≠ value`. For a two-valued variable, `a ≠ x` and
   `a = y` behave the same and are deduplicated.
@@ -108,8 +108,20 @@ spreadsheet apps differ, so be careful with exports of worlds you didn't write.
 - **Behaviour:** the vector of true/false over all rows. Two rules with the same
   behaviour are the same for Unasked. Counts are always **distinct behaviours**,
   never numbers of formulas.
-- **Representative:** for each behaviour, the rule with the lowest cost, then the
-  lexicographically smallest canonical text. Deterministic across runs and machines.
+- **Representative:** for each behaviour, one rule with the **lowest possible cost**
+  (proved against a brute-force oracle in tests). Among rules of that same cost, the
+  engine keeps the first composition it meets in a fixed enumeration order (levels
+  sorted by cost, then canonical text). That is deterministic across runs and
+  machines, but it is not claimed to be the alphabetically smallest formula.
+- **Canonical text:** AND/OR arguments are flattened and sorted by plain code-unit
+  order; a nested AND/OR always gets parentheses, e.g. `(a = x OR b = y) AND c ≠ z`.
+- **Caps:** enumeration stops at `maxWork` combinations tried or `maxBehaviours`
+  distinct behaviours, whichever comes first, and reports which. Behaviours kept
+  before a cut are real and carry their true minimum cost. Options are bounded
+  integers: `maxWork` 0–2,000,000 and `maxBehaviours` 2–200,000 (the two constants
+  always count). Only an omitted option takes its default; `null`, `NaN`,
+  `Infinity`, fractions, strings or out-of-range values throw a `RangeError`, and
+  options that are not a plain object throw a `TypeError`.
 
 **Rule text** is for display only; the `tree` is the precise form, so UIs should render
 from the tree when values may be unusual. In text, a value that is not a plain token
