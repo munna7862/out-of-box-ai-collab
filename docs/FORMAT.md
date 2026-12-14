@@ -116,7 +116,11 @@ spreadsheet apps differ, so be careful with exports of worlds you didn't write.
   order; a nested AND/OR always gets parentheses, e.g. `(a = x OR b = y) AND c ≠ z`.
 - **Caps:** enumeration stops at `maxWork` combinations tried or `maxBehaviours`
   distinct behaviours, whichever comes first, and reports which. Behaviours kept
-  before a cut are real and carry their true minimum cost.
+  before a cut are real and carry their true minimum cost. Options are bounded
+  integers: `maxWork` 0–2,000,000 and `maxBehaviours` 2–200,000 (the two constants
+  always count). Only an omitted option takes its default; `null`, `NaN`,
+  `Infinity`, fractions, strings or out-of-range values throw a `RangeError`, and
+  options that are not a plain object throw a `TypeError`.
 
 **Rule text** is for display only; the `tree` is the precise form, so UIs should render
 from the tree when values may be unusual. In text, a value that is not a plain token

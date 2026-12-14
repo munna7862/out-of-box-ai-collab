@@ -183,3 +183,47 @@ test('unusual values are quoted in rule text so it cannot be misread', () => {
   assert.ok(texts.some((t) => t.includes('kind = "dvd box" AND b = p') || t.includes('b = p AND kind = "dvd box"')));
   assert.ok(!texts.some((t) => / = OR\b/.test(t)), 'reserved word values are quoted');
 });
+
+test('search options: defaults only when omitted, bounded integers otherwise', async () => {
+  const { enumerateRules, DEFAULT_MAX_WORK, DEFAULT_MAX_BEHAVIOURS } = await import('../src/engine/grammar.js');
+  const { validateWorld } = await import('../src/engine/world.js');
+  const w = validateWorld({
+    variables: [
+      { id: 'a', values: ['x', 'y'] },
+      { id: 'b', values: ['x', 'y'] },
+    ],
+    outcome: { label: 'out', values: ['t', 'f'] },
+  });
+  const full = enumerateRules(w);
+  assert.equal(full.complete, true);
+  assert.deepEqual(enumerateRules(w, {}).rules.length, full.rules.length);
+  assert.deepEqual(enumerateRules(w, { maxWork: undefined }).rules.length, full.rules.length);
+
+  const two = enumerateRules(w, { maxBehaviours: 2 });
+  assert.equal(two.complete, false);
+  assert.ok(two.rules.length <= 2);
+  assert.deepEqual(two.truncation, { reason: 'behaviours', limit: 2 });
+
+  const zeroWork = enumerateRules(w, { maxWork: 0 });
+  assert.equal(zeroWork.complete, false);
+  assert.equal(zeroWork.truncation.reason, 'work');
+
+  const bad = [
+    { maxBehaviours: 1 },
+    { maxBehaviours: 0 },
+    { maxBehaviours: -1 },
+    { maxBehaviours: DEFAULT_MAX_BEHAVIOURS + 1 },
+    { maxBehaviours: NaN },
+    { maxBehaviours: Infinity },
+    { maxBehaviours: 2.5 },
+    { maxBehaviours: '10' },
+    { maxBehaviours: null },
+    { maxWork: -1 },
+    { maxWork: DEFAULT_MAX_WORK + 1 },
+    { maxWork: NaN },
+    { maxWork: -Infinity },
+    { maxWork: null },
+  ];
+  for (const o of bad) assert.throws(() => enumerateRules(w, o), RangeError, JSON.stringify(o));
+  for (const o of [null, 5, 'x', [], new Date()]) assert.throws(() => enumerateRules(w, o), TypeError);
+});
