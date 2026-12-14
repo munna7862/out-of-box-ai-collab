@@ -21,15 +21,27 @@ export const DEFAULT_MAX_BEHAVIOURS = 200_000;
 
 const OP_WORD = { and: 'AND', or: 'OR' };
 
+const RESERVED = /^(and|or|always|never)$/i;
+
+/**
+ * A value as it appears in rule text: plain tokens stay bare, anything else (spaces,
+ * operators, quotes, reserved words) is written as a JSON string, so the text can't be
+ * misread. The tree stays the precise form.
+ * @param {string} v
+ */
+export function valueText(v) {
+  return /^[A-Za-z0-9_.-]+$/.test(v) && !RESERVED.test(v) ? v : JSON.stringify(v);
+}
+
 /** Canonical text of a tree. Nested AND/OR always get parentheses. @param {Tree} t */
 export function treeText(t) {
   switch (t.op) {
     case 'const':
       return t.value ? 'always' : 'never';
     case 'eq':
-      return `${t.var} = ${t.value}`;
+      return `${t.var} = ${valueText(t.value)}`;
     case 'ne':
-      return `${t.var} ≠ ${t.value}`;
+      return `${t.var} ≠ ${valueText(t.value)}`;
     default:
       return t.args.map((a) => (a.op === 'and' || a.op === 'or' ? `(${treeText(a)})` : treeText(a))).join(` ${OP_WORD[t.op]} `);
   }

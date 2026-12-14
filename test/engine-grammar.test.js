@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enumerateRules, literals, treeText } from '../src/engine/grammar.js';
+import { enumerateRules, literals, treeText, valueText } from '../src/engine/grammar.js';
 import { evaluate, labelMasks, survivors, treeCost } from '../src/engine/fit.js';
 import { rowInput, rows, validateWorld } from '../src/engine/world.js';
 
@@ -163,4 +163,23 @@ test('conflicting labels on one row are reported, duplicates are not', () => {
   assert.deepEqual(rowInput(w, 4), { v0: 'x1', v1: 'x1' });
   assert.equal(m.positive, 1n << 1n);
   assert.equal(m.negative, 0n);
+});
+
+test('unusual values are quoted in rule text so it cannot be misread', () => {
+  assert.equal(valueText('dvd'), 'dvd');
+  assert.equal(valueText('x-1.5_b'), 'x-1.5_b');
+  assert.equal(valueText('dvd box'), '"dvd box"');
+  assert.equal(valueText('a = b'), '"a = b"');
+  assert.equal(valueText('AND'), '"AND"');
+  assert.equal(valueText('never'), '"never"');
+  assert.equal(valueText('say "hi"'), '"say \\"hi\\""');
+  const w = validateWorld({
+    variables: [{ id: 'kind', values: ['dvd box', 'OR'] }, { id: 'b', values: ['p', 'q'] }],
+    outcome: { label: 'o', values: ['T', 'F'] },
+    settings: { maxLiterals: 2 },
+  });
+  const texts = enumerateRules(w).rules.map((r) => r.text);
+  assert.ok(texts.includes('kind = "dvd box"'), texts.join('\n'));
+  assert.ok(texts.some((t) => t.includes('kind = "dvd box" AND b = p') || t.includes('b = p AND kind = "dvd box"')));
+  assert.ok(!texts.some((t) => / = OR\b/.test(t)), 'reserved word values are quoted');
 });
