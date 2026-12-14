@@ -1,10 +1,10 @@
-// Syntax-checks every .js/.mjs file in src/, scripts/, bin/ and test/ with `node --check`.
+// Syntax-checks every .js/.mjs file in src/, scripts/, bin/, test/ and web/ with `node --check`.
 // No dependencies on purpose: this repo must build and run fully offline.
 import { readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const roots = ['src', 'scripts', 'bin', 'test'].filter((d) => existsSync(d));
+const roots = ['src', 'scripts', 'bin', 'test', 'web'].filter((d) => existsSync(d));
 const files = [];
 const walk = (dir) => {
   for (const name of readdirSync(dir)) {
