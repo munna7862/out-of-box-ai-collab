@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // unasked: find the question your examples haven't answered yet. Fully offline.
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { analyze, answer, toCSV, toMarkdown, unanswer, validateWorld, rowIndex } from '../src/engine/index.js';
@@ -8,18 +8,24 @@ import { analyze, answer, toCSV, toMarkdown, unanswer, validateWorld, rowIndex }
 const HELP = `unasked: shows the rules your examples still allow, and the one question that
 splits them most evenly. No AI model, no network.
 
-Usage:
+Usage (run as: node bin/unasked.js <command>):
   unasked report <world.json> [--json]      status, surviving rules, next question
-  unasked ask <world.json>                  answer questions one by one; saves each answer
+  unasked ask <world.json> --output <new.json>
+                                            answer questions one by one; each answer is
+                                            saved to the new file, never to the source
   unasked export <world.json> --csv | --md  decision table of answered rows
   unasked init <world.json>                 write a small example world to start from
 
 Options:
-  --out <file>   write export to a file instead of the screen
+  --output <file>  ask: new file for the answered world (must not exist yet)
+  --out <file>     export: write to a new file instead of the screen
   --json         machine-readable analyze() result
   -h, --help     show this help
 
+World files are read up to 1 MiB. Nothing is sent anywhere.
 World format: docs/FORMAT.md`;
+
+const MAX_BYTES = 1024 * 1024;
 
 const SAMPLE = {
   title: 'Library loans',
@@ -55,6 +61,9 @@ function fail(message, code = 1) {
 function load(path) {
   if (!path) fail('give a world .json file');
   if (!existsSync(path)) fail(`no such file: ${path}`);
+  const st = statSync(path);
+  if (!st.isFile()) fail(`${path} is not a file`);
+  if (st.size > MAX_BYTES) fail(`${path} is ${st.size} bytes; the limit is ${MAX_BYTES}`);
   try {
     return validateWorld(readFileSync(path, 'utf8'));
   } catch (e) {
@@ -62,6 +71,19 @@ function load(path) {
   }
 }
 
+/** Creates a new file, failing if it exists (exclusive create). */
+function create(path, text) {
+  let fd;
+  try {
+    fd = openSync(path, 'wx');
+  } catch (e) {
+    fail(e.code === 'EEXIST' ? `${path} already exists; choose a new file` : `${path}: ${e.message}`);
+  }
+  writeFileSync(fd, text);
+  closeSync(fd);
+}
+
+/** Replaces a file this run created, atomically. */
 function save(path, world) {
   const tmp = `${path}.tmp-${process.pid}`;
   writeFileSync(tmp, JSON.stringify(world, null, 2) + '\n');
@@ -98,8 +120,11 @@ function printReport(world, r) {
   }
 }
 
-async function ask(path) {
+async function ask(path, output) {
   let world = load(path);
+  if (!output) fail('ask needs --output <new.json>; your source file is never changed');
+  create(output, JSON.stringify(world, null, 2) + '\n');
+  say(`Saving answers to ${output}.`);
   const rl = createInterface({ input: process.stdin, terminal: false });
   const lines = rl[Symbol.asyncIterator]();
   const history = [];
@@ -126,7 +151,7 @@ async function ask(path) {
       if (!history.length) say('Nothing to undo.');
       else {
         world = unanswer(world, history.pop());
-        save(path, world);
+        save(output, world);
         say('Undone.');
       }
       continue;
@@ -138,7 +163,7 @@ async function ask(path) {
     }
     world = answer(world, r.question.row, outcome);
     history.push(r.question.row);
-    save(path, world);
+    save(output, world);
   }
   rl.close();
 }
@@ -153,7 +178,7 @@ async function main() {
         md: { type: 'boolean' },
         json: { type: 'boolean' },
         out: { type: 'string' },
-        force: { type: 'boolean' },
+        output: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -172,21 +197,18 @@ async function main() {
       return;
     }
     case 'ask':
-      return ask(file);
+      return ask(file, v.output);
     case 'export': {
       if (v.csv === v.md) fail('choose one of --csv or --md');
       const text = v.csv ? toCSV(load(file)) : toMarkdown(load(file));
-      if (v.out) {
-        if (existsSync(v.out) && !v.force) fail(`${v.out} already exists (use --force)`);
-        writeFileSync(v.out, text);
-      } else process.stdout.write(text);
+      if (v.out) create(v.out, text);
+      else process.stdout.write(text);
       return;
     }
     case 'init': {
       if (!file) fail('give a file name, e.g. unasked init loans.json');
-      if (existsSync(file) && !v.force) fail(`${file} already exists (use --force)`);
-      save(file, validateWorld(SAMPLE));
-      say(`Wrote ${file}. Next: unasked report ${file}`);
+      create(file, JSON.stringify(validateWorld(SAMPLE), null, 2) + '\n');
+      say(`Wrote ${file}. Next: node bin/unasked.js report ${file}`);
       return;
     }
     default:

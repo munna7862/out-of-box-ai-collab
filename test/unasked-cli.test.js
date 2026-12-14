@@ -23,10 +23,13 @@ test('help and unknown command', () => {
   assert.match(u.stderr, /unknown command/);
 });
 
-test('init refuses to overwrite without --force', () => {
+test('init never overwrites', () => {
   const file = fresh();
-  assert.equal(run(['init', file]).status, 1);
-  assert.equal(run(['init', file, '--force']).status, 0);
+  const before = readFileSync(file, 'utf8');
+  const r = run(['init', file]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /already exists/);
+  assert.equal(readFileSync(file, 'utf8'), before);
 });
 
 test('report prints the question and two worlds; --json matches analyze shape', () => {
@@ -42,21 +45,32 @@ test('report prints the question and two worlds; --json matches analyze shape', 
   assert.notEqual(j.worlds[0].prediction, j.worlds[1].prediction);
 });
 
-test('ask saves each answer, undo removes it, EOF ends cleanly', () => {
+test('ask writes answers to a new --output file and never touches the source', () => {
   const file = fresh();
-  const before = JSON.parse(readFileSync(file, 'utf8')).examples.length;
-  const a = run(['ask', file], '1\n2\nu\n');
+  const source = readFileSync(file, 'utf8');
+  const before = JSON.parse(source).examples.length;
+  const noOut = run(['ask', file], '1\n');
+  assert.equal(noOut.status, 1);
+  assert.match(noOut.stderr, /--output/);
+  const out = file.replace(/w\.json$/, 'answered.json');
+  const a = run(['ask', file, '--output', out], '1\n2\nu\n');
   assert.equal(a.status, 0, a.stderr);
   assert.match(a.stdout, /Undone\./);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).examples.length, before + 1);
-  const bad = run(['ask', file], 'maybe\nq\n');
+  assert.equal(readFileSync(file, 'utf8'), source);
+  assert.equal(JSON.parse(readFileSync(out, 'utf8')).examples.length, before + 1);
+  const again = run(['ask', file, '--output', out], 'q\n');
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /already exists/);
+  const out2 = file.replace(/w\.json$/, 'second.json');
+  const bad = run(['ask', out, '--output', out2], 'maybe\nq\n');
   assert.match(bad.stdout, /Please type 1, 2, u or q/);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).examples.length, before + 1);
+  assert.equal(JSON.parse(readFileSync(out2, 'utf8')).examples.length, before + 1);
 });
 
 test('ask answering until resolved ends on a resolved report', () => {
   const file = fresh();
-  const r = run(['ask', file], '1\n'.repeat(20));
+  const out = file.replace(/w\.json$/, 'done.json');
+  const r = run(['ask', file, '--output', out], '1\n'.repeat(20));
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^Resolved/m);
 });
@@ -89,7 +103,7 @@ test('report explains conflicting and impossible examples', () => {
   assert.match(n.stdout, /drop any one/);
 });
 
-test('export csv and md, --out refuses to overwrite', () => {
+test('export csv and md, --out creates a new file only', () => {
   const file = fresh();
   assert.match(run(['export', file, '--csv']).stdout, /\r\n/);
   assert.match(run(['export', file, '--md']).stdout, /^\| /);
@@ -98,6 +112,17 @@ test('export csv and md, --out refuses to overwrite', () => {
   assert.equal(run(['export', file, '--csv', '--out', out]).status, 0);
   assert.ok(existsSync(out));
   assert.equal(run(['export', file, '--csv', '--out', out]).status, 1);
+});
+
+test('oversized or non-file inputs are refused before reading', () => {
+  const file = fresh();
+  writeFileSync(file, ' '.repeat(1024 * 1024 + 1));
+  const big = run(['report', file]);
+  assert.equal(big.status, 1);
+  assert.match(big.stderr, /limit is 1048576/);
+  const dir = run(['report', tmpdir()]);
+  assert.equal(dir.status, 1);
+  assert.match(dir.stderr, /not a file/);
 });
 
 test('invalid world reports the path and exits 1', () => {
