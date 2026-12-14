@@ -129,7 +129,7 @@ export function analyze(input, options = {}) {
 
   if (!best) {
     return {
-      status: search.complete ? 'resolved' : 'agreement-unproven',
+      status: search.complete ? 'resolved' : 'unresolved-search',
       ...base,
       survivors: survivorsOut,
       question: null,

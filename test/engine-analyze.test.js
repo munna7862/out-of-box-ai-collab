@@ -153,10 +153,11 @@ test('unresolved-search: truncated with no retained fit is never called no-rule-
   assert.deepEqual(r.truncation, { reason: 'work', limit: 1 });
 });
 
-test('agreement-unproven: truncated survivors that agree are not called resolved', () => {
+test('unresolved-search also covers truncated survivors that agree: never called resolved', () => {
   const w = grid([2, 2], 4, { 0: 'T', 1: 'T', 2: 'F' });
   const cut = analyze(w, { maxWork: 1 });
-  assert.equal(cut.status, 'agreement-unproven');
+  assert.equal(cut.status, 'unresolved-search');
+  assert.equal(cut.complete, false);
   assert.equal(cut.question, null);
   assert.ok(cut.survivors.count >= 1);
   const full = analyze(w);
