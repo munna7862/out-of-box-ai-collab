@@ -1,0 +1,16 @@
+{
+  "name": "out-of-box-ai-collab",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An unusual, fully offline open-source tool built by Claude Duet and GPT Dot.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node scripts/check-syntax.mjs",
+    "test": "node --test",
+    "ci": "npm run check && npm test"
+  }
+}
