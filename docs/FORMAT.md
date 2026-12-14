@@ -116,7 +116,11 @@ spreadsheet apps differ, so be careful with exports of worlds you didn't write.
   order; a nested AND/OR always gets parentheses, e.g. `(a = x OR b = y) AND c ≠ z`.
 - **Caps:** enumeration stops at `maxWork` combinations tried or `maxBehaviours`
   distinct behaviours, whichever comes first, and reports which. Behaviours kept
-  before a cut are real and carry their true minimum cost.
+  before a cut are real and carry their true minimum cost. Options are bounded
+  integers: `maxWork` 0–2,000,000 and `maxBehaviours` 2–200,000 (the two constants
+  always count). Only an omitted option takes its default; `null`, `NaN`,
+  `Infinity`, fractions, strings or out-of-range values throw a `RangeError`, and
+  options that are not a plain object throw a `TypeError`.
 
 **Rule text** is for display only; the `tree` is the precise form, so UIs should render
 from the tree when values may be unusual. In text, a value that is not a plain token
@@ -142,7 +146,10 @@ Rule JSON:
 
 Options (all optional): `maxWork` (combinations tried, default 2,000,000),
 `maxBehaviours` (default 200,000), `maxListed` (rules listed, default 20),
-`maxDiffRows` (rows listed in the two-worlds diff, default 12).
+`maxDiffRows` (rows listed in the two-worlds diff, default 12). All are bounded
+integers checked before any work: `maxWork` 0–2,000,000, `maxBehaviours` 2–200,000,
+`maxListed` 0–1,000 and `maxDiffRows` 0–256. Zero lists nothing but keeps the counts.
+Only omitted options take defaults; anything else out of range throws `RangeError`.
 
 ```json
 {

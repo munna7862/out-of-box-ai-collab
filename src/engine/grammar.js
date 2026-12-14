@@ -15,6 +15,38 @@ export const DEFAULT_MAX_WORK = 2_000_000;
 export const DEFAULT_MAX_BEHAVIOURS = 200_000;
 
 /**
+ * Reads one integer option. Omitted (undefined) gives the default; anything else
+ * must be a safe integer in [min, max]. null, NaN, Infinity, fractions, strings
+ * and out-of-range values throw a RangeError naming the option.
+ * @param {object} options
+ * @param {string} name
+ * @param {number} def
+ * @param {number} min
+ * @param {number} max
+ * @returns {number}
+ */
+export function intOption(options, name, def, min, max) {
+  const v = options[name];
+  if (v === undefined) return def;
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < min || v > max) {
+    throw new RangeError(`options.${name} must be an integer from ${min} to ${max}`);
+  }
+  return v;
+}
+
+/**
+ * Checks that options is omitted or a plain object.
+ * @param {unknown} options
+ * @returns {object}
+ */
+export function optionsObject(options) {
+  if (options === undefined) return {};
+  const proto = options !== null && typeof options === 'object' ? Object.getPrototypeOf(options) : undefined;
+  if (proto !== Object.prototype && proto !== null) throw new TypeError('options must be a plain object');
+  return options;
+}
+
+/**
  * @typedef {{op: 'const', value: boolean} | {op: 'eq'|'ne', var: string, value: string} | {op: 'and'|'or', args: Tree[]}} Tree
  * @typedef {{mask: bigint, cost: number, text: string, tree: Tree}} Rule
  */
@@ -105,9 +137,10 @@ export function literals(world) {
  * @param {{maxWork?: number, maxBehaviours?: number}} [options]
  * @returns {{rules: Rule[], complete: boolean, truncation: null | {reason: 'work'|'behaviours', limit: number}, rowCount: number, full: bigint}}
  */
-export function enumerateRules(world, options = {}) {
-  const maxWork = options.maxWork ?? DEFAULT_MAX_WORK;
-  const maxBehaviours = options.maxBehaviours ?? DEFAULT_MAX_BEHAVIOURS;
+export function enumerateRules(world, options) {
+  const opts = optionsObject(options);
+  const maxWork = intOption(opts, 'maxWork', DEFAULT_MAX_WORK, 0, DEFAULT_MAX_WORK);
+  const maxBehaviours = intOption(opts, 'maxBehaviours', DEFAULT_MAX_BEHAVIOURS, 2, DEFAULT_MAX_BEHAVIOURS);
   const K = world.settings.maxLiterals;
   const n = rowCount(world);
   const full = (1n << BigInt(n)) - 1n;

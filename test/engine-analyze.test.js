@@ -200,3 +200,39 @@ test('maxListed and maxDiffRows bound the lists but not the counts', () => {
   assert.ok(r.differingRows.rows.length <= 1);
   assert.ok(r.differingRows.count >= r.differingRows.rows.length);
 });
+
+test('analyze options: list bounds allow zero, reject malformed values', async () => {
+  const { analyze } = await import('../src/engine/analyze.js');
+  const world = {
+    variables: [
+      { id: 'a', values: ['x', 'y'] },
+      { id: 'b', values: ['x', 'y', 'z'] },
+    ],
+    outcome: { label: 'out', values: ['t', 'f'] },
+    examples: [{ input: { a: 'x', b: 'x' }, outcome: 't' }],
+  };
+  const def = analyze(world);
+  const zero = analyze(world, { maxListed: 0, maxDiffRows: 0 });
+  assert.equal(zero.survivors.listed.length, 0);
+  assert.equal(zero.survivors.count, def.survivors.count);
+  assert.equal(zero.differingRows.rows.length, 0);
+  assert.equal(zero.differingRows.count, def.differingRows.count);
+  assert.equal(analyze(world, { maxListed: 3 }).survivors.listed.length, 3);
+  for (const o of [
+    { maxListed: -1 },
+    { maxListed: 1001 },
+    { maxListed: NaN },
+    { maxListed: Infinity },
+    { maxListed: null },
+    { maxListed: 1.5 },
+    { maxDiffRows: -1 },
+    { maxDiffRows: 257 },
+    { maxDiffRows: '3' },
+    { maxBehaviours: 1 },
+    { maxWork: NaN },
+  ]) assert.throws(() => analyze(world, o), RangeError, JSON.stringify(o));
+  assert.throws(() => analyze(world, null), TypeError);
+  const capped = analyze(world, { maxBehaviours: 2 });
+  assert.equal(capped.complete, false);
+  assert.ok(capped.grammar.behaviours <= 2);
+});
