@@ -1,13 +1,22 @@
 // Decision-table export of the labelled rows: CSV and Markdown.
 import { labelsByRow, rowInput, validateWorld } from './world.js';
 
+// Characters that can start a spreadsheet formula, in ASCII and fullwidth forms.
+const FORMULA_STARTERS = /^[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/;
+// Leading whitespace a spreadsheet may skip before reading a formula.
+const LEADING_SPACE = /^[\s\u00A0\u2000-\u200B\u3000\uFEFF]+/;
+
 /**
- * Cells starting with = + - @, a tab or a carriage return can be run as formulas by
- * spreadsheet apps (CSV injection). We prefix them with a single quote.
+ * Neutralizes cells a spreadsheet might run as a formula (CSV injection): cells that
+ * start with = + - @ (ASCII or fullwidth), possibly after whitespace, or with a tab,
+ * CR or LF. They get a leading single quote. This is a conservative mitigation, not a
+ * universal guarantee: spreadsheet apps differ, so treat exported files from
+ * untrusted worlds with care.
  * @param {string} s
  */
-function neutralizeFormula(s) {
-  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+export function neutralizeFormula(s) {
+  if (/^[\t\r\n]/.test(s) || FORMULA_STARTERS.test(s) || FORMULA_STARTERS.test(s.replace(LEADING_SPACE, ''))) return `'${s}`;
+  return s;
 }
 
 /** RFC 4180 quoting. @param {string} s */
@@ -16,13 +25,20 @@ function csvCell(s) {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-/** @param {string} s */
-function mdCell(s) {
+/**
+ * Escapes text for a Markdown table cell so custom labels stay literal text:
+ * backslash-escapes table, link, image, emphasis, strikethrough and code syntax, escapes
+ * HTML-sensitive characters and flattens line breaks. Some renderers still turn bare
+ * URLs into links; this is not a universal sanitizer.
+ * @param {string} s
+ */
+export function mdCell(s) {
   return String(s)
-    .replace(/\\/g, '\\\\')
-    .replace(/\|/g, '\\|')
-    .replace(/\r?\n|\r/g, ' ')
-    .replace(/[<>]/g, (c) => (c === '<' ? '&lt;' : '&gt;'));
+    .replace(/[\\`*_[\]()!|~]/g, (c) => `\\${c}`)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r\n|\r|\n/g, ' ');
 }
 
 /**

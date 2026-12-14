@@ -76,6 +76,34 @@ test('outcome and examples are checked exactly', () => {
   throwsAt(() => validateWorld({ ...library(), examples: many }), '$.examples');
 });
 
+test('explicit null is rejected, only omitted fields get defaults', () => {
+  throwsAt(() => validateWorld({ ...library(), examples: null }), '$.examples');
+  const v = library().variables;
+  throwsAt(() => validateWorld({ ...library(), variables: [{ ...v[0], label: null }, v[1], v[2]] }), '$.variables[0].label');
+  throwsAt(() => validateWorld({ ...library(), title: null }), '$.title');
+  throwsAt(() => validateWorld({ ...library(), settings: null }), '$.settings');
+  throwsAt(() => validateWorld({ ...library(), settings: { maxLiterals: null } }), '$.settings.maxLiterals');
+});
+
+test('inherited fields never count: inputs and records must be own, plain data', () => {
+  const proto = { member: 'yes' };
+  const input = Object.create(proto);
+  input.overdue = 'no';
+  input.kind = 'book';
+  throwsAt(() => validateWorld({ ...library(), examples: [{ input, outcome: 'yes' }] }), '$.examples[0].input');
+  class Box {
+    constructor() {
+      Object.assign(this, library());
+    }
+  }
+  throwsAt(() => validateWorld(new Box()), '$');
+  const w = validateWorld(library());
+  assert.throws(() => rowIndex(w, Object.assign(Object.create({ member: 'yes' }), { overdue: 'no', kind: 'book' })), WorldError);
+  // Null-prototype records (like some JSON parsers make) are fine.
+  const bare = Object.assign(Object.create(null), library());
+  assert.equal(validateWorld(bare).variables.length, 3);
+});
+
 test('settings.maxLiterals is bounded', () => {
   for (const k of [1, 5]) assert.equal(validateWorld({ ...library(), settings: { maxLiterals: k } }).settings.maxLiterals, k);
   for (const k of [0, 6, 2.5, '3']) throwsAt(() => validateWorld({ ...library(), settings: { maxLiterals: k } }), '$.settings.maxLiterals');

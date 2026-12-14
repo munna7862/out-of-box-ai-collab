@@ -27,7 +27,13 @@ export class WorldError extends Error {
   }
 }
 
-const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** A plain record: an object whose prototype is Object.prototype or null (as JSON.parse makes). */
+const isPlainObject = (v) => {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+};
+const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
 function checkKeys(obj, path, allowed) {
   for (const k of Object.keys(obj)) {
@@ -77,7 +83,7 @@ export function validateWorld(input) {
     }
     if (ids.has(v.id)) throw new WorldError(`${p}.id`, `duplicate id "${v.id}"`);
     ids.add(v.id);
-    const label = checkText(v.label ?? v.id, `${p}.label`, LIMITS.maxLabel);
+    const label = checkText(v.label === undefined ? v.id : v.label, `${p}.label`, LIMITS.maxLabel);
     if (!Array.isArray(v.values)) throw new WorldError(`${p}.values`, 'must be an array');
     if (v.values.length < LIMITS.minValues || v.values.length > LIMITS.maxValues) {
       throw new WorldError(`${p}.values`, `must have ${LIMITS.minValues} to ${LIMITS.maxValues} values`);
@@ -101,7 +107,7 @@ export function validateWorld(input) {
   const outcomeValues = w.outcome.values.map((x, j) => checkText(x, `$.outcome.values[${j}]`, LIMITS.maxValue));
   if (outcomeValues[0] === outcomeValues[1]) throw new WorldError('$.outcome.values', 'values must differ');
 
-  const rawExamples = w.examples ?? [];
+  const rawExamples = w.examples === undefined ? [] : w.examples;
   if (!Array.isArray(rawExamples)) throw new WorldError('$.examples', 'must be an array');
   if (rawExamples.length > LIMITS.maxExamples) throw new WorldError('$.examples', `at most ${LIMITS.maxExamples} examples`);
   const examples = rawExamples.map((e, i) => {
@@ -112,8 +118,8 @@ export function validateWorld(input) {
     const input = {};
     for (const k of Object.keys(e.input)) if (!ids.has(k)) throw new WorldError(`${p}.input`, `unknown variable "${k}"`);
     for (const v of variables) {
+      if (!has(e.input, v.id)) throw new WorldError(`${p}.input`, `missing variable "${v.id}"`);
       const val = e.input[v.id];
-      if (val === undefined) throw new WorldError(`${p}.input`, `missing variable "${v.id}"`);
       if (!v.values.includes(val)) throw new WorldError(`${p}.input.${v.id}`, `"${val}" is not one of ${v.values.join(', ')}`);
       input[v.id] = val;
     }
@@ -146,6 +152,8 @@ export function validateWorld(input) {
   return world;
 }
 
+// The helpers below expect a world returned by validateWorld().
+
 /** Number of input rows. @param {object} world */
 export function rowCount(world) {
   return world.variables.reduce((n, v) => n * v.values.length, 1);
@@ -160,6 +168,7 @@ export function rowIndex(world, input) {
   if (!isPlainObject(input)) throw new WorldError('input', 'must be an object');
   let index = 0;
   for (const v of world.variables) {
+    if (!has(input, v.id)) throw new WorldError(`input.${v.id}`, 'is missing');
     const j = v.values.indexOf(input[v.id]);
     if (j < 0) throw new WorldError(`input.${v.id}`, `"${input[v.id]}" is not one of ${v.values.join(', ')}`);
     index = index * v.values.length + j;

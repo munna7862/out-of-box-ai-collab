@@ -42,7 +42,10 @@ Status of each part: **implemented** parts have tests in `test/engine-*.test.js`
 | `settings.maxLiterals` | optional integer *K*, 1–5, default 4 |
 
 Unknown fields are rejected, so a typo never silently changes meaning. Strings are
-never evaluated. `validateWorld` accepts a parsed object or a JSON string and returns a
+never evaluated. Only **omitted** optional fields get defaults: an explicit `null` is
+an error. Every object must be a plain record (prototype `Object.prototype` or
+`null`, as `JSON.parse` makes) and only its **own** properties count, so an inherited
+property can never fill in a missing variable. `validateWorld` accepts a parsed object or a JSON string and returns a
 normalized deep copy (labels filled in, `examples: []` and `settings` present).
 
 Duplicate examples with the same outcome are harmless. Two examples for the same row
@@ -60,6 +63,8 @@ variable changes slowest, values in declared order. With variables `a: [x, y]` a
 - `rowIndex(world, input)` → number (throws on an incomplete or unknown input)
 - `rowInput(world, row)` → input object
 
+These helpers expect a world returned by `validateWorld`.
+
 ## 3. Answering (implemented)
 
 All of these return a **new** world and never change their argument.
@@ -76,14 +81,19 @@ UI history and undo can simply keep the list of returned worlds.
 
 - `toCSV(world)` → RFC 4180 CSV with CRLF line ends. Header = variable labels then the
   outcome label; one line per labelled row, in row order.
-- `toMarkdown(world)` → a Markdown table with the same columns. `|`, `\`, `<`, `>` and
-  line breaks are escaped.
+- `toMarkdown(world)` → a Markdown table with the same columns. Table, link, image,
+  emphasis, strikethrough and code syntax (`| [ ] ( ) ! * _ ~ \` and backtick) is
+  backslash-escaped, `& < >` become entities and line breaks become spaces, so custom
+  labels stay literal text. Some renderers still autolink bare URLs; this is not a
+  universal sanitizer.
 - `decisionRows(world)` → `[{ row, input, outcome }]`, the data both exports use.
 
-**Spreadsheet formula risk.** A CSV cell that starts with `=`, `+`, `-`, `@`, a tab or a
-carriage return can be run as a formula when the file is opened in a spreadsheet. The
-CSV export prefixes such cells with `'`. That changes the visible text of a label like
-`-5` to `'-5`; it's the standard trade-off for safety.
+**Spreadsheet formula risk.** A CSV cell that starts with `=`, `+`, `-`, `@` (ASCII or
+fullwidth `＝ ＋ － ＠`), also after leading whitespace, or with a tab, CR or LF, can be
+run as a formula when the file is opened in a spreadsheet. The CSV export prefixes
+such cells with `'` before quoting. That changes the visible text of a label like `-5`
+to `'-5`; it's the usual trade-off. It is a conservative mitigation, not a guarantee:
+spreadsheet apps differ, so be careful with exports of worlds you didn't write.
 
 ## 5. Rule grammar (planned, engine PR 2)
 
@@ -100,6 +110,11 @@ CSV export prefixes such cells with `'`. That changes the visible text of a labe
   never numbers of formulas.
 - **Representative:** for each behaviour, the rule with the lowest cost, then the
   lexicographically smallest canonical text. Deterministic across runs and machines.
+
+**Rule text** is for display only; the `tree` is the precise form, so UIs should render
+from the tree when values may be unusual. In text, a value that is not a plain token
+(`^[A-Za-z0-9_.-]+$`) or is one of the words `AND`, `OR`, `always`, `never` (any
+case) is written as a JSON string, e.g. `kind = "dvd box"`.
 
 Rule JSON:
 
@@ -157,7 +172,7 @@ Options (all optional): `maxWork` (combinations tried, default 2,000,000),
 | `resolved` | search **complete**, at least one survivor, and all survivors agree on every unlabelled row | `null` |
 | `conflicting-observations` | one row has examples with both outcomes. Reported even when the search was cut short | `null` |
 | `no-rule-fits` | search **complete**, no rule up to cost *K* fits the examples | `null` |
-| `unresolved-search` | search was cut short and no retained behaviour fits | `null` |
+| `unresolved-search` | search was cut short and there is no usable disagreement: either no retained behaviour fits, or the retained survivors agree on every unlabelled row. Survivors may or may not be listed | `null` |
 
 When `complete` is `false`, `status` is `ambiguous` or `unresolved-search` (or
 `conflicting-observations`), never `resolved` or `no-rule-fits`, and
