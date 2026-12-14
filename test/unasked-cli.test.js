@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, symlinkSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,10 +119,84 @@ test('oversized or non-file inputs are refused before reading', () => {
   writeFileSync(file, ' '.repeat(1024 * 1024 + 1));
   const big = run(['report', file]);
   assert.equal(big.status, 1);
-  assert.match(big.stderr, /limit is 1048576/);
+  assert.match(big.stderr, /1048576-byte limit/);
   const dir = run(['report', tmpdir()]);
   assert.equal(dir.status, 1);
-  assert.match(dir.stderr, /not a file/);
+  assert.match(dir.stderr, /not a regular file/);
+  if (process.platform !== 'win32') {
+    const fifo = file.replace(/w\.json$/, 'pipe');
+    if (spawnSync('mkfifo', [fifo]).status === 0) {
+      const f = spawnSync(process.execPath, [BIN, 'report', fifo], { encoding: 'utf8', timeout: 5000 });
+      assert.equal(f.status, 1, 'a FIFO must be refused, not block');
+      assert.match(f.stderr, /not a regular file/);
+    }
+  }
+});
+
+test('malformed UTF-8 is refused; a leading BOM is accepted', () => {
+  const file = fresh();
+  const good = readFileSync(file);
+  const bad = Buffer.from(good.toString('utf8').replace('Library loans', 'Library \u0000X'));
+  bad[bad.indexOf(0)] = 0xff;
+  writeFileSync(file, bad);
+  const r = run(['report', file]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not valid UTF-8/);
+  writeFileSync(file, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), good]));
+  assert.equal(run(['report', file]).status, 0);
+});
+
+test('outputs never follow or replace an existing name, and leave unrelated files alone', () => {
+  const file = fresh();
+  const dir = file.replace(/w\.json$/, '');
+  const sentinel = join(dir, 'sentinel.txt');
+  writeFileSync(sentinel, 'keep me');
+  const link = join(dir, 'link.json');
+  symlinkSync(sentinel, link);
+  for (const args of [['ask', file, '--output', link], ['export', file, '--csv', '--out', link], ['init', link]]) {
+    const r = run(args, '1\nq\n');
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stderr, /already exists/);
+  }
+  const out = join(dir, 'answers.json');
+  const source = readFileSync(file, 'utf8');
+  assert.equal(run(['ask', file, '--output', out], '1\n2\nu\n1\nq\n').status, 0);
+  assert.equal(readFileSync(sentinel, 'utf8'), 'keep me');
+  assert.equal(readFileSync(file, 'utf8'), source);
+  assert.deepEqual(readdirSync(dir).sort(), ['answers.json', 'link.json', 'sentinel.txt', 'w.json']);
+  assert.ok(JSON.parse(readFileSync(out, 'utf8')).examples.length > JSON.parse(source).examples.length);
+});
+
+test('control and bidi characters from the world are escaped in human output only', () => {
+  const file = fresh();
+  const w = JSON.parse(readFileSync(file, 'utf8'));
+  w.title = 'Evil\u001b[2J\u202etitle';
+  w.outcome.label = 'Loan\rallowed';
+  writeFileSync(file, JSON.stringify(w));
+  const r = run(['report', file]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /[\u001b\u202e\r]/);
+  assert.match(r.stdout, /Evil\\u001b\[2J\\u202etitle/);
+  assert.match(r.stdout, /Loan\\u000dallowed/);
+  const j = run(['report', file, '--json']);
+  assert.equal(JSON.parse(j.stdout).status, 'ambiguous');
+});
+
+test('flags that do not belong to the command, and extra files, are refused', () => {
+  const file = fresh();
+  for (const args of [
+    ['report', file, '--csv'],
+    ['report', file, '--output', 'x.json'],
+    ['export', file, '--csv', '--json'],
+    ['ask', file, '--out', 'x.json'],
+    ['init', file, '--json'],
+    ['report', file, 'second.json'],
+    ['report', file, '--nope'],
+  ]) {
+    const r = run(args, 'q\n');
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stderr, /^unasked: /);
+  }
 });
 
 test('invalid world reports the path and exits 1', () => {

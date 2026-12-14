@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // unasked: find the question your examples haven't answered yet. Fully offline.
-import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, ftruncateSync, openSync, readSync, writeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
-import { analyze, answer, toCSV, toMarkdown, unanswer, validateWorld, rowIndex } from '../src/engine/index.js';
+import { analyze, answer, toCSV, toMarkdown, unanswer, validateWorld } from '../src/engine/index.js';
 
 const HELP = `unasked: shows the rules your examples still allow, and the one question that
 splits them most evenly. No AI model, no network.
@@ -22,7 +22,10 @@ Options:
   --json         machine-readable analyze() result
   -h, --help     show this help
 
-World files are read up to 1 MiB. Nothing is sent anywhere.
+World files must be regular files of at most 1 MiB of valid UTF-8 (a leading
+BOM is ignored). Files are never overwritten: every output is a new file.
+Labels from the world are shown with control characters escaped; --json and
+export output keep them as they are. Nothing is sent anywhere.
 World format: docs/FORMAT.md`;
 
 const MAX_BYTES = 1024 * 1024;
@@ -52,43 +55,84 @@ const STATUS_TEXT = {
   'unresolved-search': 'Unresolved: the search hit its limit before finding a disagreement.',
 };
 
-const say = (s = '') => process.stdout.write(s + '\n');
+// C0/C1 controls, line/paragraph separators and bidi controls, which could
+// rewrite or hide terminal output when they come from an untrusted world file.
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/gu;
+/** Escapes characters that could change how a terminal shows the text. */
+const safe = (s) => String(s).replace(UNSAFE, (c) => `\\u${c.codePointAt(0).toString(16).padStart(4, '0')}`);
+const say = (s = '') => process.stdout.write(safe(s) + '\n');
 function fail(message, code = 1) {
-  process.stderr.write(`unasked: ${message}\n`);
+  process.stderr.write(`unasked: ${safe(message)}\n`);
   process.exit(code);
 }
 
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
+
+/**
+ * Reads a world through one handle: opened non-blocking (a FIFO can't hang it),
+ * checked as a regular file with fstat on that same handle, and read in a loop
+ * up to MAX_BYTES + 1 so a file that grows can't get past the cap.
+ */
 function load(path) {
   if (!path) fail('give a world .json file');
-  if (!existsSync(path)) fail(`no such file: ${path}`);
-  const st = statSync(path);
-  if (!st.isFile()) fail(`${path} is not a file`);
-  if (st.size > MAX_BYTES) fail(`${path} is ${st.size} bytes; the limit is ${MAX_BYTES}`);
+  let fd;
+  let text;
   try {
-    return validateWorld(readFileSync(path, 'utf8'));
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    if (!fstatSync(fd).isFile()) throw new Error('not a regular file');
+    const buf = Buffer.alloc(MAX_BYTES + 1);
+    let used = 0;
+    for (;;) {
+      const n = readSync(fd, buf, used, buf.length - used, null);
+      if (n === 0) break;
+      used += n;
+      if (used > MAX_BYTES) throw new Error(`larger than the ${MAX_BYTES}-byte limit`);
+    }
+    try {
+      text = decoder.decode(buf.subarray(0, used)); // fatal: malformed UTF-8 throws; a leading BOM is dropped
+    } catch {
+      throw new Error('not valid UTF-8');
+    }
+  } catch (e) {
+    fail(`${path}: ${e.code === 'ENOENT' ? 'no such file' : e.message}`);
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  try {
+    return validateWorld(text);
   } catch (e) {
     fail(`${path}: ${e.message}`);
   }
 }
 
-/** Creates a new file, failing if it exists (exclusive create). */
-function create(path, text) {
-  let fd;
+/** Opens a brand-new file (exclusive create, no following an existing name). */
+function createFd(path) {
   try {
-    fd = openSync(path, 'wx');
+    return openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o644);
   } catch (e) {
     fail(e.code === 'EEXIST' ? `${path} already exists; choose a new file` : `${path}: ${e.message}`);
   }
-  writeFileSync(fd, text);
-  closeSync(fd);
 }
 
-/** Replaces a file this run created, atomically. */
-function save(path, world) {
-  const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, JSON.stringify(world, null, 2) + '\n');
-  renameSync(tmp, path);
+/** Replaces the whole content of a file through the handle this run created. Not atomic. */
+function rewrite(fd, text) {
+  const buf = Buffer.from(text, 'utf8');
+  ftruncateSync(fd, 0);
+  let off = 0;
+  while (off < buf.length) off += writeSync(fd, buf, off, buf.length - off, off);
 }
+
+/** Creates a new file with the given text. */
+function create(path, text) {
+  const fd = createFd(path);
+  try {
+    rewrite(fd, text);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+const json = (world) => JSON.stringify(world, null, 2) + '\n';
 
 const describe = (world, input) => world.variables.map((v) => `${v.label}: ${input[v.id]}`).join(', ');
 
@@ -121,10 +165,19 @@ function printReport(world, r) {
 }
 
 async function ask(path, output) {
-  let world = load(path);
   if (!output) fail('ask needs --output <new.json>; your source file is never changed');
-  create(output, JSON.stringify(world, null, 2) + '\n');
-  say(`Saving answers to ${output}.`);
+  let world = load(path);
+  const fd = createFd(output);
+  try {
+    rewrite(fd, json(world));
+    say(`Saving answers to ${output}.`);
+    await askLoop(world, (w) => rewrite(fd, json(w)));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function askLoop(world, save) {
   const rl = createInterface({ input: process.stdin, terminal: false });
   const lines = rl[Symbol.asyncIterator]();
   const history = [];
@@ -139,7 +192,7 @@ async function ask(path, output) {
     say(`${r.survivors.count} rules still fit. ${world.outcome.label}? when ${describe(world, r.question.input)}`);
     say(`  World A: ${r.worlds[0].rule.text} → ${r.worlds[0].prediction}`);
     say(`  World B: ${r.worlds[1].rule.text} → ${r.worlds[1].prediction}`);
-    process.stdout.write(`Answer 1) ${first}  2) ${second}  u) undo  q) quit: `);
+    process.stdout.write(safe(`Answer 1) ${first}  2) ${second}  u) undo  q) quit: `));
     const next = await lines.next();
     if (next.done) {
       say();
@@ -151,7 +204,7 @@ async function ask(path, output) {
       if (!history.length) say('Nothing to undo.');
       else {
         world = unanswer(world, history.pop());
-        save(output, world);
+        save(world);
         say('Undone.');
       }
       continue;
@@ -163,7 +216,7 @@ async function ask(path, output) {
     }
     world = answer(world, r.question.row, outcome);
     history.push(r.question.row);
-    save(output, world);
+    save(world);
   }
   rl.close();
 }
@@ -187,12 +240,17 @@ async function main() {
   }
   const { values: v, positionals } = parsed;
   const [cmd, file] = positionals;
-  if (v.help || !cmd) return say(HELP);
+  if (v.help || !cmd) return process.stdout.write(HELP + '\n');
+  const allowed = { report: ['json'], ask: ['output'], export: ['csv', 'md', 'out'], init: [] }[cmd];
+  if (!allowed) fail(`unknown command "${cmd}". Try unasked --help`);
+  const extra = Object.keys(v).filter((k) => v[k] !== undefined && !allowed.includes(k));
+  if (extra.length) fail(`${cmd} does not take --${extra.join(', --')}`);
+  if (positionals.length > 2) fail(`${cmd} takes one file; unexpected "${positionals[2]}"`);
   switch (cmd) {
     case 'report': {
       const world = load(file);
       const r = analyze(world);
-      if (v.json) say(JSON.stringify(r, null, 2));
+      if (v.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
       else printReport(world, r);
       return;
     }
@@ -207,7 +265,7 @@ async function main() {
     }
     case 'init': {
       if (!file) fail('give a file name, e.g. unasked init loans.json');
-      create(file, JSON.stringify(validateWorld(SAMPLE), null, 2) + '\n');
+      create(file, json(validateWorld(SAMPLE)));
       say(`Wrote ${file}. Next: node bin/unasked.js report ${file}`);
       return;
     }
