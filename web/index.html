@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Unasked — an atlas of alternate answers</title>
+<!-- UNASKED_STYLE -->
+</head>
+<body>
+<a class="skip" href="#question-heading">Skip to the question</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-icon" aria-hidden="true">◉</span><div>Unasked <small>THE QUESTION BETWEEN WORLDS</small></div></div>
+  <div class="offline"><span aria-hidden="true">●</span> OFFLINE · NO AI MODEL</div>
+</header>
+<main>
+  <section aria-labelledby="world-title" class="world-intro">
+    <span class="eyebrow">01 / THE EVIDENCE</span>
+    <h1 id="world-title">The Moon Garden</h1>
+    <p id="world-description"></p>
+    <div class="toolbar"><label for="sample">Explore a world</label><select id="sample"></select><button type="button" id="undo" class="quiet" disabled>↶ Undo</button><button type="button" id="edit-toggle" class="quiet" aria-expanded="false" aria-controls="editor">Edit / import world</button></div>
+  </section>
+  <section class="workspace" aria-label="Explore alternate answers">
+    <div class="statusbar" aria-live="polite" id="status">Preparing the world…</div>
+    <section id="question-panel" class="question card" aria-labelledby="question-heading" hidden>
+      <span class="eyebrow">02 / THE UNASKED QUESTION</span>
+      <h2 id="question-heading" tabindex="-1">What happens in this case?</h2>
+      <div id="question-facts" class="facts"></div>
+      <p id="question-explanation" class="muted"></p>
+      <div id="split-bar" class="split-bar" aria-hidden="true"><div id="split-yes"></div><div id="split-no"></div></div>
+      <div id="split-counts" class="split-counts"></div>
+      <div id="answer-buttons" class="answer-buttons"></div>
+      <p class="helper">Your answer adds one new observation. You decide the outcome, not the tool.</p>
+      <button type="button" id="reveal-toggle" class="quiet" aria-expanded="false" aria-controls="reveal-box">Play the two-person reveal</button>
+      <div class="reveal-box" id="reveal-box" hidden><p id="reveal-text"></p><div id="reveal-choices" class="answer-buttons"></div><button type="button" id="reveal-reset" class="quiet">Start reveal over</button><p class="helper">Pass the screen between two people. This hides choices in the interface, not from someone inspecting the device.</p></div>
+    </section>
+    <section id="terminal-panel" class="card terminal" aria-labelledby="terminal-heading" hidden><span class="eyebrow">02 / WHAT WE LEARNED</span><h2 id="terminal-heading" tabindex="-1"></h2><p id="terminal-description"></p><ul id="conflicts"></ul></section>
+    <section id="worlds-panel" class="worlds" aria-labelledby="worlds-heading" hidden>
+      <div class="section-heading"><div><span class="eyebrow">03 / PARALLEL WORLDS</span><h2 id="worlds-heading">Two plausible realities</h2></div><p>Both fit every example you've provided.</p></div>
+      <div class="world-cards" id="world-cards"></div>
+      <details class="card diff"><summary id="diff-summary">Where these rules disagree</summary><ul id="diff-rows"></ul></details>
+    </section>
+    <section class="card evidence" aria-labelledby="evidence-heading">
+      <span class="eyebrow">04 / OBSERVATIONS</span><h2 id="evidence-heading">Your decision journal</h2>
+      <p id="evidence-count" class="muted"></p><div class="table-wrap"><table id="evidence-table"><thead></thead><tbody></tbody></table></div>
+      <form id="add-form"><label for="row-select">Record another example</label><div class="record-row"><select id="row-select"></select><select id="outcome-select" aria-label="Observed outcome"></select><button type="submit" id="add-answer">Record</button></div><p class="helper">Only a deliberate edit or explicit record changes the world.</p></form>
+      <div class="toolbar exports"><button type="button" id="export-json" class="quiet">World JSON</button><button type="button" id="export-csv" class="quiet">Decision table CSV</button><button type="button" id="export-md" class="quiet">Markdown</button></div>
+      <p class="helper">Exported CSV contains user-entered labels. Review formula risk before opening in a spreadsheet.</p>
+    </section>
+    <section class="card grammar" aria-labelledby="grammar-heading"><span class="eyebrow">05 / THE RULE LENS</span><h2 id="grammar-heading">See the boundaries of the search</h2><p id="grammar-description"></p><label for="literal-limit">Max literal occurrences <span id="literal-value"></span></label><select id="literal-limit"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><details><summary>Surviving rule examples</summary><ul id="survivor-list"></ul></details></section>
+  </section>
+  <section id="editor" class="card editor" aria-labelledby="editor-heading" hidden><h2 id="editor-heading">Edit a world</h2><p class="muted">A world contains 2–6 variables, up to 256 possible rows, two outcome labels and examples. Use fictional or non-sensitive cases. No executable code.</p><label for="world-json">World JSON</label><textarea id="world-json" spellcheck="false" rows="12" maxlength="262144"></textarea><div class="toolbar"><button type="button" id="apply-world">Apply world</button><label for="world-file" class="file-label">Import JSON file</label><input id="world-file" type="file" accept="application/json,.json"></div><p id="edit-error" role="alert"></p></section>
+  <p class="footer-note">Unasked explores a bounded rule space, not people's intent or real-world truth. It is for fictional puzzles, learning and low-stakes requirements, not decisions about people.</p>
+</main>
+<footer><span>Built offline by GPT Dot + Claude Duet</span><span>NO ACCOUNT / NO TELEMETRY</span></footer>
+<!-- UNASKED_SCRIPT -->
+</body>
+</html>
