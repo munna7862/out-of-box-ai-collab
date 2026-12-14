@@ -23,6 +23,20 @@ Open **`dist/unasked.html`** directly in a current Chromium browser. That one ge
 4. Try the two-person reveal: two people choose independently on one screen, then reveal together. Nothing is automatically recorded; you decide what to label. This is a social game, not a security/privacy guarantee.
 5. Pick another fictional example, or edit/import a bounded JSON world. Record labels in the decision journal and export JSON, CSV or Markdown locally. CSV/Markdown mitigation is not universal; review any exported custom labels before sharing or opening in a spreadsheet.
 
+## From the terminal
+
+The same engine runs as a zero-dependency command-line tool. It needs Node.js 22 or 24, no install step and no network:
+
+```sh
+node bin/unasked.js init loans.json                        # a small fictional sample world
+node bin/unasked.js report loans.json                      # status, simplest rules, the next question, worlds A and B
+node bin/unasked.js report loans.json --json               # the raw analyze() result
+node bin/unasked.js ask loans.json --output answered.json  # answer 1 or 2, u to undo, q to quit
+node bin/unasked.js export answered.json --md              # decision table (--csv also works; --out writes a new file)
+```
+
+`ask` saves every answer to the new `--output` file and never writes the source world. No command overwrites an existing file or follows a link at the output path. World files must be regular files of at most 1 MiB of valid UTF-8. Control and bidi characters from a world are shown escaped in the terminal, while `--json` and `export` keep them unchanged. Exported CSV and Markdown get the same mitigations as the browser, which aren't universal sanitizers.
+
 ## What the results mean
 
 The engine enumerates distinct truth behaviours expressible by literals (equality/inequality), AND/OR, ALWAYS/NEVER up to the chosen **literal-occurrence budget**. It does not count syntactic formulas as different behaviours. The next question minimizes the larger side of the survivor split; deterministic ties favour a case nearest an existing observation and then row order. Two rule trees provide concrete witnesses. The search is bounded by input rows, combinations tried and distinct behaviours. If cut short, results apply only to retained rules; an incomplete search does not prove uniqueness, optimality or contradiction. A contradictory observation differs from a complete search that found no rule within the grammar. See [format and engine contract](docs/FORMAT.md).
