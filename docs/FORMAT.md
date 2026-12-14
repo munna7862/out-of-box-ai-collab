@@ -124,7 +124,7 @@ Rule JSON:
 
 `tree.op` is one of `const` (with `value: true|false`), `eq`, `ne`, `and`, `or`.
 
-## 6. `analyze(world, options?)` (planned, engine PRs 2 and 3)
+## 6. `analyze(world, options?)` (implemented)
 
 Options (all optional): `maxWork` (combinations tried, default 2,000,000),
 `maxBehaviours` (default 200,000), `maxListed` (rules listed, default 20),
@@ -144,7 +144,7 @@ Options (all optional): `maxWork` (combinations tried, default 2,000,000),
   "question": {
     "row": 7,
     "input": { "member": "no", "overdue": "yes", "kind": "dvd" },
-    "split": { "yes": 20, "no": 21 },
+    "split": [ { "outcome": "yes", "count": 20 }, { "outcome": "no", "count": 21 } ],
     "distance": 1,
     "optimal": true
   },
@@ -166,18 +166,26 @@ Options (all optional): `maxWork` (combinations tried, default 2,000,000),
 | `conflicting-observations` | one row has examples with both outcomes. Reported even when the search was cut short | `null` |
 | `no-rule-fits` | search **complete**, no rule up to cost *K* fits the examples | `null` |
 | `unresolved-search` | search was cut short and no retained behaviour fits | `null` |
+| `agreement-unproven` | search was cut short; retained survivors agree on every unlabelled row, but rules past the cut might not | `null` |
 
-When `complete` is `false`, `status` is `ambiguous` or `unresolved-search` (or
-`conflicting-observations`), never `resolved` or `no-rule-fits`, and
+When `complete` is `false`, `status` is `ambiguous`, `unresolved-search`,
+`agreement-unproven` or `conflicting-observations`, never `resolved` or `no-rule-fits`, and
 `question.optimal` is `false`: the question is the best among retained behaviours,
 not a proven best.
 
 `truncation` is `null` or `{ "reason": "work" | "behaviours", "limit": n }`.
 
+`survivors.listed` holds up to `maxListed` surviving rules, simplest first;
+`survivors.count` is exact for the retained behaviours (and for the whole grammar
+when `complete` is `true`). When the status has no question, `question`, `worlds`
+and `differingRows` are `null`; `survivors` is still filled for `resolved` and
+`agreement-unproven`, and empty (`count: 0`) otherwise.
+
 ### Question choice
 
-Among unlabelled rows where survivors disagree, pick the row that minimises
-`max(split.yes, split.no)`. Ties: smallest `distance` (fewest variables that differ
+`split[0]` counts survivors predicting `outcome.values[0]` on that row, `split[1]` the
+other value; the two always add up to `survivors.count`. Among unlabelled rows where
+survivors disagree, pick the row that minimises the larger of the two counts. Ties: smallest `distance` (fewest variables that differ
 from the nearest labelled row; 0 for every row when there are no examples), then
 lowest row index.
 
