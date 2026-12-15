@@ -274,4 +274,9 @@ async function main() {
   }
 }
 
+process.stdout.on('error', (error) => {
+  if (error.code === 'EPIPE') process.exit(0);
+  throw error;
+});
+
 main().catch((e) => fail(e.stack || String(e)));
