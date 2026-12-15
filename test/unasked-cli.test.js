@@ -32,6 +32,28 @@ test('init never overwrites', () => {
   assert.equal(readFileSync(file, 'utf8'), before);
 });
 
+test('report exits quietly only for a broken stdout pipe', () => {
+  const file = fresh();
+  // Simulate an asynchronous write failure without racing a real pipe reader.
+  function reportWithError(code) {
+    const preload = `process.stdout.write = () => {
+      const error = Object.assign(new Error('write failed'), { code: '${code}' });
+      process.nextTick(() => process.stdout.emit('error', error));
+      return false;
+    };`;
+    return spawnSync(process.execPath, [
+      '--import', 'data:text/javascript,' + encodeURIComponent(preload), BIN, 'report', file,
+    ], { encoding: 'utf8' });
+  }
+
+  const broken = reportWithError('EPIPE');
+  assert.equal(broken.status, 0, broken.stderr);
+  assert.equal(broken.stderr, '');
+  const other = reportWithError('EIO');
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /write failed/);
+});
+
 test('report prints the question and two worlds; --json matches analyze shape', () => {
   const file = fresh();
   const r = run(['report', file]);
